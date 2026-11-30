@@ -1,0 +1,612 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+FIAS_scale_ladder.py
+====================
+R = Δφ/Δt across scales — and an audit of how far the "same quantity everywhere" claim holds.
+
+Each scale below takes ESTABLISHED physics, writes the relevant observable as a phase rate R,
+and checks the numbers. The module ends with a CLAIM AUDIT that classifies every link as one of:
+
+  IDENTITY            a definition or theorem makes the quantity equal to R (up to 2π or ħ)
+  BOUND               R limits the quantity through an inequality
+  RELATED             connected to R through constants, but not equal to it
+  DIFFERENT QUANTITY  same units (1/s) but a different physical observable
+  DESIGN CHOICE       a normative/engineering layer, not physics
+  NO ESTABLISHED MAPPING   no accepted formula connects it to R (an open empirical question)
+  NOT ACHIEVED        the unification claim is not delivered by a shared variable alone
+
+Scales
+------
+ S1  Metrology        SI second = a counted phase rate (Cs-133)
+ S2  Matter           Compton clock: dφ/dτ = mc²/ħ along a worldline
+ S3  Special relativ. R is the time-component of the wave 4-vector; phase is Lorentz-invariant
+ S4  General relativ. clock-rate ratios: GPS, Pound–Rebka, infall
+ S5  Gravitational waves: R(t) of a binary inspiral; chirp mass recovered from R and dR/dt
+ S6  Cosmology        redshift conserves cycle count; Planck law from E = ħR; CMB mode occupation
+ S7  Black holes      Hawking/Unruh temperature from a geometric rate; bits and ops per second
+ S8  Planck scale     ω_C(m)·ω_H(m) = ω_P²/4 for every mass — where the QM rate and GR rate meet
+ S9  Neural signals   phase pipeline for EEG-like data with a surrogate null (hook for real data)
+ S10 Computation      Mandelstam–Tamm / Margolus–Levitin: R bounds the speed of evolution
+ S11 Chaos            phase rate Ω vs Lyapunov/Kolmogorov–Sinai rate of a Rössler oscillator
+ S12 Ladder           61 decades of R in one table and chart
+ S13 Audit            what the shared variable does and does not establish
+
+Run:  python3 FIAS_scale_ladder.py      (needs the three earlier files; numpy, matplotlib)
+"""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+import FIAS_resonance_root as RR
+
+F = RR.F
+R_of, W0 = RR.R_of, RR.W0
+TWO_PI = 2 * np.pi
+RES: dict = {}
+
+# ---- constants (SI 2019 exact where defined; CODATA otherwise) ----------------
+C = 299792458.0
+H_PL = 6.62607015e-34
+HBAR = H_PL / TWO_PI
+KB = 1.380649e-23
+G = 6.67430e-11
+MSUN = 1.98847e30
+ME = 9.1093837015e-31
+MP = 1.67262192369e-27
+EV = 1.602176634e-19
+GM_E = 3.986004418e14
+R_E = 6.371e6
+A_GPS = 2.6571e7
+MPC = 3.0856775814913673e22
+H0 = 67.4e3 / MPC                       # s^-1 (Planck-2018-like value; an input, not derived)
+NU_CS = 9192631770.0
+NU_SR = 429228004229873.0
+OMEGA_P = math.sqrt(C ** 5 / (HBAR * G))
+M_PL = math.sqrt(HBAR * C / G)
+
+
+def banner(t):
+    print("\n" + "=" * 78 + f"\n{t}\n" + "=" * 78)
+
+
+# ----------------------------------------------------------------------------
+# S1  Metrology
+# ----------------------------------------------------------------------------
+def s1_metrology():
+    banner("S1  METROLOGY — the SI second is a counted phase rate")
+    Rcs, Rsr = TWO_PI * NU_CS, TWO_PI * NU_SR
+    print(f"  Definition: 1 s = 9,192,631,770 cycles of Cs-133  =>  Δφ/Δt = 2π×{NU_CS:,.0f} = {Rcs:.6e} rad/s (exact)")
+    print(f"  E = ħR = hν = {H_PL * NU_CS:.4e} J = {H_PL * NU_CS / EV:.4e} eV   (h = 6.62607015e-34 J·s is exact since 2019)")
+    print(f"  Sr-87 optical clock: R = {Rsr:.4e} rad/s, E = {H_PL * NU_SR / EV:.4f} eV")
+    print(f"  R_Cs / R(Ω0) = {Rcs / W0:.3e}      R_Sr / R_Cs = {Rsr / Rcs:.1f}")
+    print("  Reading: time itself is operationally a phase count. Because h is fixed, E ↔ R conversion carries")
+    print("           no uncertainty in the SI — the E = ħR identity is built into the units.")
+    RES["S1"] = dict(R_cs=Rcs, R_sr=Rsr, E_cs_J=H_PL * NU_CS)
+
+
+# ----------------------------------------------------------------------------
+# S2  Matter: Compton clock
+# ----------------------------------------------------------------------------
+def s2_compton():
+    banner("S2  MATTER — Compton clock: along a worldline dφ/dτ = mc²/ħ")
+    for name, m in [("electron", ME), ("proton", MP)]:
+        print(f"  {name:<9}: ω_C = mc²/ħ = {m * C ** 2 / HBAR:.4e} rad/s   (E = {m * C ** 2 / EV / 1e6:.4f} MeV)")
+    print("\n  Phase accumulated along the particle's path, φ = ωt − k·x with ω = γω_C, k = γβω_C/c:")
+    print(f"  {'β':>6}{'γ':>9}{'R along path / ω_C':>22}{'1/γ':>10}")
+    dt = 0.01
+    t = np.arange(0, 10, dt)
+    rows = []
+    for beta in [0.0, 0.6, 0.9, 0.99]:
+        gam = 1 / math.sqrt(1 - beta ** 2)
+        phase = (gam - gam * beta ** 2) * t                      # units ω_C = 1, c = 1
+        R = float(R_of(phase, dt)[2:-2].mean())
+        print(f"  {beta:>6.2f}{gam:>9.4f}{R:>22.6f}{1 / gam:>10.6f}")
+        rows.append(dict(beta=beta, R=R, inv_gamma=1 / gam))
+    print("  Reading: the phase rate seen by a moving particle is ω_C/γ — i.e. proper time × mc²/ħ. The matter-wave")
+    print("           'clock' is standard de Broglie/Schrödinger physics. (Whether atom interferometers measure")
+    print("           gravitational redshift of this clock is a debated interpretation, not settled.)")
+    RES["S2"] = dict(omega_C_e=ME * C ** 2 / HBAR, rows=rows)
+
+
+# ----------------------------------------------------------------------------
+# S3  Special relativity
+# ----------------------------------------------------------------------------
+def s3_special_relativity():
+    banner("S3  SPECIAL RELATIVITY — R is the time-component of the wave 4-vector; phase is invariant")
+    rng = np.random.default_rng(31)
+    worst = 0.0
+    for _ in range(2000):
+        beta = rng.uniform(-0.99, 0.99)
+        g = 1 / math.sqrt(1 - beta ** 2)
+        kvec = rng.normal(size=3)
+        w = np.linalg.norm(kvec)                                  # null wave, c = 1
+        ev = rng.normal(size=4) * 5                               # event (t,x,y,z)
+        phi = w * ev[0] - kvec @ ev[1:]
+        tp, xp = g * (ev[0] - beta * ev[1]), g * (ev[1] - beta * ev[0])
+        wp, kxp = g * (w - beta * kvec[0]), g * (kvec[0] - beta * w)
+        phip = wp * tp - (kxp * xp + kvec[1] * ev[2] + kvec[2] * ev[3])
+        worst = max(worst, abs(phi - phip) / (1 + abs(phi)))
+    print(f"  2000 random boosts/waves/events: max relative |φ − φ'| = {worst:.2e}   (phase is a Lorentz scalar)")
+    print(f"  {'β':>6}{'R_obs/R_src (receding)':>26}{'√((1−β)/(1+β))':>18}")
+    for beta in (0.1, 0.5, 0.9):
+        g = 1 / math.sqrt(1 - beta ** 2)
+        ratio = g * (1 - beta)                                    # ω' = γω(1 − β cosθ), cosθ = 1
+        print(f"  {beta:>6.2f}{ratio:>26.6f}{math.sqrt((1 - beta) / (1 + beta)):>18.6f}")
+    print("  Reading: Doppler shift is just the transformation of R as the time component of (ω/c, k).")
+    RES["S3"] = dict(max_phase_invariance_err=worst)
+
+
+# ----------------------------------------------------------------------------
+# S4  General relativity: clock rates
+# ----------------------------------------------------------------------------
+def s4_general_relativity():
+    banner("S4  GENERAL RELATIVITY — clocks compare phase rates; the metric sets the ratio")
+    grav = (GM_E / C ** 2) * (1 / R_E - 1 / A_GPS)
+    vel = (GM_E / A_GPS) / (2 * C ** 2)
+    net = grav - vel
+    day = 86400.0
+    print("  GPS satellite clock vs ground clock (spherical, non-rotating Earth approximation):")
+    print(f"    gravitational (higher potential) : +{grav * day * 1e6:6.2f} µs/day")
+    print(f"    velocity (special relativity)    : −{vel * day * 1e6:6.2f} µs/day")
+    print(f"    net                              : +{net * day * 1e6:6.2f} µs/day   (accepted value ≈ 38.5)")
+    Rcs = TWO_PI * NU_CS
+    dt = 1e-3
+    t = np.arange(0, 1.0, dt)
+    beat = Rcs * net * t                                           # relative phase of the two Cs clocks
+    Rb = float(R_of(beat, dt)[2:-2].mean())
+    print(f"    beat phase rate of two Cs clocks measured via Δφ/Δt = {Rb:.3f} rad/s  (R_Cs × {net:.3e} = {Rcs * net:.3f})")
+    h = 22.5
+    print(f"  Pound–Rebka (h = {h} m): Δf/f = gh/c² = {9.80665 * h / C ** 2:.3e}   (measured 1960: ≈ 2.5×10⁻¹⁵)")
+    print(f"  Optical clocks resolve ~1×10⁻¹⁸: height sensitivity g/c² → {9.80665 / C ** 2 * 1e-2:.2e} per cm")
+    print(f"\n  Static Schwarzschild: R_local/R_∞ = 1/√(1 − r_s/r)  (a receiver deep in the well sees blueshift)")
+    print(f"  {'r / r_s':>9}{'R_local/R_∞':>14}")
+    rows = []
+    for x in (100.0, 10.0, 2.0, 1.1, 1.01):
+        print(f"  {x:>9.2f}{1 / math.sqrt(1 - 1 / x):>14.4f}")
+        rows.append((x, 1 / math.sqrt(1 - 1 / x)))
+    print("  Reading: GR enters through the factor that converts one clock's phase rate into another's.")
+    print("           Measuring R at two places is how GR is tested; it does not derive GR from R.")
+    RES["S4"] = dict(net_us_per_day=net * day * 1e6, beat_rate=Rb, infall=rows)
+
+
+# ----------------------------------------------------------------------------
+# S5  Gravitational waves
+# ----------------------------------------------------------------------------
+def s5_gravitational_waves():
+    banner("S5  GRAVITATIONAL WAVES — R(t) of a binary inspiral and the chirp mass it carries")
+    Mc = 30.0 * MSUN
+    Gm = G * Mc / C ** 3                                                   # seconds
+    tau = lambda f: (5 / 256) * (math.pi * f) ** (-8 / 3) * Gm ** (-5 / 3)
+    f_of = lambda ta: (1 / math.pi) * (5 / (256 * ta)) ** (3 / 8) * Gm ** (-5 / 8)
+    t0, t1 = tau(35.0), tau(250.0)
+    dt = 1e-5
+    t = np.arange(0, t0 - t1, dt)
+    f_true = f_of(t0 - t)
+    phase = np.cumsum(TWO_PI * f_true) * dt
+    cycles = (phase[-1] - phase[0]) / TWO_PI
+    Rm = R_of(np.angle(np.exp(1j * phase)), dt)                          # master formula on wrapped GW phase
+    Rdot = np.gradient(Rm, dt)
+    f, fdot = Rm / TWO_PI, Rdot / TWO_PI
+    sl = slice(50, -50)
+    Mc_est = (C ** 3 / G) * ((5 / 96) * math.pi ** (-8 / 3) * f[sl] ** (-11 / 3) * fdot[sl]) ** (3 / 5)
+    Mc_med = float(np.median(Mc_est) / MSUN)
+    print(f"  chirp mass 30 M☉ (GW150914-like, detector frame); sweep 35 → 250 Hz")
+    print(f"  duration {t0 - t1:.3f} s,  GW cycles in band {cycles:.1f},  R from {Rm[2]:.0f} to {Rm[-3]:.0f} rad/s")
+    print(f"  chirp mass recovered from MEASURED R and dR/dt : {Mc_med:.3f} M☉   (error {(Mc_med / 30 - 1) * 100:+.4f} %)")
+    print("  Reading: the observed signal's phase rate and its rate of change determine the source mass: the")
+    print("           heaviest 'unit' of information in a GW is R(t) itself. This is how detectors infer masses.")
+    RES["S5"] = dict(duration_s=float(t0 - t1), cycles=float(cycles), Mc_recovered_msun=Mc_med)
+
+
+# ----------------------------------------------------------------------------
+# S6  Cosmology
+# ----------------------------------------------------------------------------
+def s6_cosmology():
+    banner("S6  COSMOLOGY — redshift conserves cycle count; Planck law from E = ħR")
+    nu21 = 1420.405751768e6
+    print("  Redshift: R_obs = R_emit/(1+z); cycles N = R Δt/2π are conserved along the ray (Δt_obs = (1+z)Δt_emit).")
+    for z in (1, 10, 1089):
+        print(f"    z = {z:>5}: 21-cm line {nu21 / 1e6:8.3f} MHz -> {nu21 / (1 + z) / 1e6:10.4f} MHz")
+    T0 = 2.7255
+    x = np.linspace(0.05, 12, 400001)
+    xp = float(x[np.argmax(x ** 3 / np.expm1(x))])
+    nu_pk = xp * KB * T0 / H_PL
+    nbar = 1 / math.expm1(xp)
+    zeta3 = 1.2020569031595942
+    ngam = 2 * zeta3 / math.pi ** 2 * (KB * T0 / (HBAR * C)) ** 3 * 1e-6
+    print(f"\n  CMB (T0 = {T0} K): Planck spectrum ν³/(e^{{hν/kT}} − 1) peaks at x = hν/kT = {xp:.4f}")
+    print(f"    peak ν = {nu_pk / 1e9:.1f} GHz  (R = {TWO_PI * nu_pk:.3e} rad/s),  photon density {ngam:.1f} cm⁻³")
+    print(f"    mean occupation of the peak mode n̄ = {nbar:.4f}  — a QUANTUM regime mode, unlike the 12.67 Hz carrier (n̄ ~ 10¹¹)")
+    print(f"    recombination z ≈ 1089: T = {T0 * 1090:.0f} K")
+    print(f"  Expansion rate H0 = {H0:.3e} s⁻¹ is a RATE but not a phase rate: H0/R(Ω0) = {H0 / W0:.2e}")
+    print("  Reading: Planck's law follows from E = ħR + Bose–Einstein statistics + mode density; redshift is phase-rate")
+    print("           bookkeeping along a ray. The cosmic expansion rate H0 has units 1/s but is a different observable.")
+    RES["S6"] = dict(x_peak=xp, nu_peak_GHz=nu_pk / 1e9, nbar_peak=nbar, photons_cm3=ngam)
+
+
+# ----------------------------------------------------------------------------
+# S7  Black holes
+# ----------------------------------------------------------------------------
+def s7_black_holes():
+    banner("S7  BLACK HOLES & ACCELERATION — a geometric rate becomes a temperature")
+    M = MSUN
+    wH = C ** 3 / (4 * G * M)
+    TH = HBAR * C ** 3 / (8 * math.pi * G * M * KB)
+    print(f"  Solar-mass black hole: κ/c = c³/(4GM) = {wH:.4e} rad/s")
+    print(f"    Hawking temperature T_H = ħc³/(8πGMk) = {TH:.4e} K   ;   ħ(κ/c)/(2πk) = {HBAR * wH / (TWO_PI * KB):.4e} K")
+    a = 9.80665
+    print(f"  Unruh temperature at a = g: T = ħ(a/c)/(2πk) = {HBAR * (a / C) / (TWO_PI * KB):.3e} K")
+    S_k = 4 * math.pi * G * M ** 2 / (HBAR * C)
+    bits = S_k / math.log(2)
+    ops = 2 * M * C ** 2 / (math.pi * HBAR)
+    ratio_num = ops / bits
+    ratio_th = (2 * math.log(2) / math.pi ** 2) * wH
+    print(f"  Bekenstein–Hawking entropy: S/k = {S_k:.3e}  ({bits:.3e} bits)")
+    print(f"  Margolus–Levitin ceiling: {ops:.3e} ops/s  ->  per bit {ratio_num:.4e}/s   "
+          f"vs (2ln2/π²)·κ/c = {ratio_th:.4e}/s")
+    print("  Reading: the geometric rate κ/c = c³/4GM fixes the temperature (Hawking), and — through Bekenstein's bit")
+    print("           count and the quantum speed limit — the update rate per bit. One rate, three roles; each uses ħ.")
+    RES["S7"] = dict(omega_H=wH, T_H=TH, bits=bits, ops=ops, per_bit_ratio_match=ratio_num / ratio_th)
+
+
+# ----------------------------------------------------------------------------
+# S8  Planck scale: where the QM rate and GR rate meet
+# ----------------------------------------------------------------------------
+def s8_planck():
+    banner("S8  PLANCK SCALE — quantum rate × gravitational rate = ω_P²/4 for every mass")
+    print(f"  ω_P = √(c⁵/ħG) = {OMEGA_P:.4e} rad/s,  t_P = {1 / OMEGA_P:.4e} s,  m_P = {M_PL:.4e} kg,"
+          f"  E_P = ħω_P = {HBAR * OMEGA_P:.3e} J")
+    print(f"  {'object':<12}{'mass (kg)':>12}{'ω_C = mc²/ħ':>14}{'ω_H = c³/4Gm':>15}{'ω_Cω_H/(ω_P²/4)':>18}{'ω_C/ω_H':>11}")
+    objs = [("electron", ME), ("proton", MP), ("1 kg", 1.0), ("Earth", 5.9722e24), ("Sun", MSUN),
+            ("Sgr A*", 4.3e6 * MSUN), ("Planck mass", M_PL)]
+    rows = []
+    for n, m in objs:
+        wc, wh = m * C ** 2 / HBAR, C ** 3 / (4 * G * m)
+        prod = wc * wh / (OMEGA_P ** 2 / 4)
+        print(f"  {n:<12}{m:>12.3e}{wc:>14.3e}{wh:>15.3e}{prod:>18.6f}{wc / wh:>11.2e}")
+        rows.append(dict(name=n, mass=m, wC=wc, wH=wh, product_ratio=prod))
+    print("  Reading: ω_C(m) rises with mass (quantum rate), ω_H(m) falls (geometric rate); they are equal only near the")
+    print("           Planck mass. This pinpoints where a shared rate variable meets both theories — and it is also where")
+    print("           neither theory alone is reliable. A shared variable locates the problem; it does not solve it.")
+    RES["S8"] = dict(omega_P=OMEGA_P, rows=rows)
+
+
+# ----------------------------------------------------------------------------
+# S9  Neural signals — phase pipeline with surrogate null
+# ----------------------------------------------------------------------------
+def bandpass_fft(x, fs, lo, hi):
+    X = np.fft.rfft(x - x.mean())
+    f = np.fft.rfftfreq(len(x), 1 / fs)
+    X[(f < lo) | (f > hi)] = 0
+    return np.fft.irfft(X, len(x))
+
+
+def phase_pipeline(X, fs, band, trim=1.0):
+    """X: (channels, samples). Returns per-channel R (Hz), mean rho, mean PLV, PLV matrix."""
+    cut = int(trim * fs)
+    ph = np.array([F.analytic_phase(bandpass_fft(x, fs, *band)) for x in X])[:, cut:-cut]
+    R = R_of(ph.T, 1 / fs, axis=0, scheme="forward")
+    rho = float(np.mean(np.abs(np.mean(np.exp(1j * ph), axis=0))))
+    n = len(ph)
+    P = np.array([[F.plv(ph[i], ph[j]) for j in range(n)] for i in range(n)])
+    iu = np.triu_indices(n, 1)
+    return R.mean(0) / TWO_PI, rho, float(P[iu].mean()), P
+
+
+def phase_randomised(x, rng):
+    X = np.fft.rfft(x)
+    ph = rng.uniform(0, TWO_PI, len(X))
+    ph[0] = 0
+    return np.fft.irfft(np.abs(X) * np.exp(1j * ph), len(x))
+
+
+def analyze_eeg_csv(path, fs, band=(8.0, 13.0)):
+    """HOOK FOR REAL DATA: CSV with one column per channel. Returns the same readings as the synthetic demo."""
+    X = np.loadtxt(path, delimiter=",").T
+    return phase_pipeline(X, fs, band)
+
+
+def s9_neural():
+    banner("S9  NEURAL SIGNALS — phase pipeline (synthetic test; hook for real EEG)")
+    rng = np.random.default_rng(41)
+    fs, T, n = 250.0, 24.0, 8
+    sig_hz = 0.4
+    sw = TWO_PI * sig_hz
+    Kc = sw * math.sqrt(8 / math.pi)
+    steps = int(T * fs)
+    out = {}
+    print(f"  {n} channels, alpha-band oscillators ~ N(10.5, {sig_hz}) Hz, Kc = {Kc:.2f}; observation noise sd 0.5")
+    print(f"  {'coupling':<22}{'mean ρ':>8}{'mean PLV':>10}{'surrogate PLV':>16}{'z':>7}{'⟨f⟩ (Hz)':>11}")
+    for name, K in [("weak   (0.2 Kc)", 0.2 * Kc), ("strong (2.0 Kc)", 2.0 * Kc)]:
+        om = TWO_PI * (10.5 + sig_hz * rng.normal(size=n))
+        th = rng.uniform(0, TWO_PI, n)
+        X = np.empty((n, steps))
+        for s in range(steps):
+            z = np.mean(np.exp(1j * th))
+            th = th + (om + K * abs(z) * np.sin(np.angle(z) - th)) / fs
+            X[:, s] = np.cos(th)
+        X += 0.5 * rng.normal(size=X.shape)
+        f_mean, rho, plv_m, _ = phase_pipeline(X, fs, (8.0, 13.0))
+        null = []
+        for _ in range(30):
+            Xs = np.array([phase_randomised(x, rng) for x in X])
+            null.append(phase_pipeline(Xs, fs, (8.0, 13.0))[2])
+        zsc = (plv_m - np.mean(null)) / (np.std(null) + 1e-12)
+        print(f"  {name:<22}{rho:>8.3f}{plv_m:>10.3f}{np.mean(null):>10.3f}±{np.std(null):.3f}{zsc:>7.1f}{f_mean.mean():>11.2f}")
+        out[name] = dict(rho=rho, plv=plv_m, null=float(np.mean(null)), z=float(zsc))
+    print("  Reading: the pipeline (band-pass → Hilbert phase → Δφ/Δt → ρ, PLV → phase-randomised null) separates coupling")
+    print("           regimes in data where the answer is known. For real recordings call analyze_eeg_csv(path, fs).")
+    print("           Showing that synchrony tracks conscious state in humans is an empirical program; this code is the")
+    print("           measurement step only and says nothing by itself about what consciousness is.")
+    RES["S9"] = out
+
+
+# ----------------------------------------------------------------------------
+# S10 Computation: quantum speed limits
+# ----------------------------------------------------------------------------
+def s10_speed_limits():
+    banner("S10 COMPUTATION — the spread of phase rates is the speed of evolution (Mandelstam–Tamm, Margolus–Levitin)")
+    g = 1.0
+    H = np.array([[0, g], [g, 0]], dtype=complex)
+    t = np.linspace(0, 3, 30001)
+    Z = F.propagate(-1j * H, np.array([1, 0], dtype=complex), t)
+    t_orth = float(t[np.argmax(np.abs(Z[:, 0]) ** 2 < 1e-6)])
+    dE, E_above = g, g                                             # std of H in |0>, and ⟨H⟩ − E_ground
+    print(f"  Two-level flip: first orthogonal state at t = {t_orth:.4f};  MT bound π/(2ΔE) = {math.pi / (2 * dE):.4f};"
+          f"  ML bound π/(2(E−E0)) = {math.pi / (2 * E_above):.4f}  (both saturated)")
+    rng = np.random.default_rng(17)
+    worst = 1e9
+    for _ in range(400):
+        d = 5
+        A = rng.normal(size=(d, d)) + 1j * rng.normal(size=(d, d))
+        Hh = (A + A.conj().T) / 2
+        psi = rng.normal(size=d) + 1j * rng.normal(size=d)
+        psi /= np.linalg.norm(psi)
+        w, V = np.linalg.eigh(Hh)
+        p = np.abs(V.conj().T @ psi) ** 2
+        Em = np.sum(p * w)
+        sR = math.sqrt(max(np.sum(p * w ** 2) - Em ** 2, 1e-18))       # σ_R = ΔE/ħ (ħ = 1)
+        tt = np.linspace(0, 6 / sR, 400)
+        ov = np.abs(np.exp(-1j * np.outer(tt, w)) @ p.astype(complex))
+        bures = np.arccos(np.clip(ov, 0, 1))
+        worst = min(worst, float(np.min(sR * tt - bures)))
+    print(f"  400 random 5-level systems: min over time of [σ_R·t − arccos|⟨ψ0|ψ(t)⟩|] = {worst:.2e}  (≥ 0 required)")
+    print("  Meaning: the Bures/Fubini–Study angle moved by a state grows no faster than σ_R·t, where σ_R is the SPREAD of")
+    print("           phase rates R_n = E_n/ħ across the state's components — the same σ_R that set the dephasing time in Q3.")
+    ops_kg = 2 * 1.0 * C ** 2 / (math.pi * HBAR)
+    M_H = C ** 3 / (2 * G * H0)
+    ops_H = 2 * M_H * C ** 2 / (math.pi * HBAR)
+    age = 13.8e9 * 365.25 * 86400
+    print(f"  ML ceiling: 1 kg of energy → {ops_kg:.3e} ops/s;  carrier quantum (E = ħR): ≤ (2/π)R = {2 / math.pi * W0:.1f} state-flips/s")
+    print(f"  Hubble-sphere mass-energy ≈ {M_H:.2e} kg → ≤ {ops_H:.2e} ops/s ; × age ≈ {ops_H * age:.1e} total ops (order of Lloyd's 10¹²⁰)")
+    print("  Reading: R·(2/π) bounds how fast ANY physical system can compute. That is an inequality, not 'computation = R'.")
+    RES["S10"] = dict(t_orth=t_orth, bures_min_margin=worst, ops_per_kg=ops_kg, ops_hubble=ops_H)
+
+
+# ----------------------------------------------------------------------------
+# S11 Chaos: Rössler phase rate vs Lyapunov / KS rate
+# ----------------------------------------------------------------------------
+RA, RB, RC = 0.165, 0.2, 10.0
+
+
+def ross_derivs(s, o1, o2, eps):
+    x1, y1, z1, x2, y2, z2 = s
+    d = np.empty_like(s)
+    d[0] = -o1 * y1 - z1 + eps * (x2 - x1)
+    d[1] = o1 * x1 + RA * y1
+    d[2] = RB + z1 * (x1 - RC)
+    d[3] = -o2 * y2 - z2 + eps * (x1 - x2)
+    d[4] = o2 * x2 + RA * y2
+    d[5] = RB + z2 * (x2 - RC)
+    return d
+
+
+def ross_scalar(x, y, z, om):
+    return -om * y - z, om * x + RA * y, RB + z * (x - RC)
+
+
+def lyapunov_rossler(om=1.0, dt=0.02, steps=60000, trans=5000):
+    x, y, z = 1.0, 1.0, 0.1
+    rk = lambda x, y, z: _rk4(x, y, z, om, dt)
+    for _ in range(trans):
+        x, y, z = rk(x, y, z)
+    d0 = 1e-7
+    xs, ys, zs = x + d0, y, z
+    lsum = 0.0
+    th = [math.atan2(y, x)]
+    for _ in range(steps):
+        x, y, z = rk(x, y, z)
+        xs, ys, zs = rk(xs, ys, zs)
+        d = math.sqrt((xs - x) ** 2 + (ys - y) ** 2 + (zs - z) ** 2)
+        lsum += math.log(d / d0)
+        s = d0 / d
+        xs, ys, zs = x + (xs - x) * s, y + (ys - y) * s, z + (zs - z) * s
+        th.append(math.atan2(y, x))
+    th = np.unwrap(np.array(th))
+    Om = (th[-1] - th[0]) / (steps * dt)
+    Rinst = R_of(th, dt, scheme="forward")
+    return lsum / (steps * dt), Om, float(np.std(Rinst))
+
+
+def _rk4(x, y, z, om, dt):
+    k1 = ross_scalar(x, y, z, om)
+    k2 = ross_scalar(x + 0.5 * dt * k1[0], y + 0.5 * dt * k1[1], z + 0.5 * dt * k1[2], om)
+    k3 = ross_scalar(x + 0.5 * dt * k2[0], y + 0.5 * dt * k2[1], z + 0.5 * dt * k2[2], om)
+    k4 = ross_scalar(x + dt * k3[0], y + dt * k3[1], z + dt * k3[2], om)
+    return (x + dt * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]) / 6,
+            y + dt * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]) / 6,
+            z + dt * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]) / 6)
+
+
+def s11_chaos():
+    banner("S11 CHAOS — phase rate Ω (R) vs the information rate (Lyapunov / Kolmogorov–Sinai)")
+    lam, Om, sdR = lyapunov_rossler()
+    print(f"  Rössler (a={RA}, b={RB}, c={RC}, ω=1): mean phase rate Ω = ⟨Δφ/Δt⟩ = {Om:.4f} rad/time-unit,"
+          f"  std of instantaneous R = {sdR:.4f}")
+    print(f"  largest Lyapunov exponent λ1 = {lam:.4f} /time-unit  ->  Pesin: h_KS = λ1/ln2 = {lam / math.log(2):.4f} bits/time-unit")
+    print(f"  Ω/λ1 = {Om / lam:.1f}   — both are rates, but they are DIFFERENT observables of the same trajectory:")
+    print("    Ω says how fast the phase advances; λ1 says how fast nearby states separate (information production).")
+
+    M = 9
+    eps = np.array([0.0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.07, 0.10, 0.15])
+    o1, o2, dt, steps, trans = 0.98, 1.02, 0.02, 55000, 5000
+    rng = np.random.default_rng(5)
+    s = np.vstack([1 + 0.1 * rng.normal(size=M), 1 + 0.1 * rng.normal(size=M), 0.1 + 0 * eps,
+                   1 + 0.1 * rng.normal(size=M), -1 + 0.1 * rng.normal(size=M), 0.1 + 0 * eps])
+    th1 = np.empty((steps - trans, M))
+    th2 = np.empty((steps - trans, M))
+    for i in range(steps):
+        k1 = ross_derivs(s, o1, o2, eps)
+        k2 = ross_derivs(s + 0.5 * dt * k1, o1, o2, eps)
+        k3 = ross_derivs(s + 0.5 * dt * k2, o1, o2, eps)
+        k4 = ross_derivs(s + dt * k3, o1, o2, eps)
+        s = s + dt * (k1 + 2 * k2 + 2 * k3 + k4) / 6
+        if i >= trans:
+            th1[i - trans] = np.arctan2(s[1], s[0])
+            th2[i - trans] = np.arctan2(s[4], s[3])
+    T = (steps - trans) * dt
+    O1 = (np.unwrap(th1, axis=0)[-1] - np.unwrap(th1, axis=0)[0]) / T
+    O2 = (np.unwrap(th2, axis=0)[-1] - np.unwrap(th2, axis=0)[0]) / T
+    print(f"\n  Two coupled chaotic oscillators, natural ω = {o1}, {o2} (Δω = {o2 - o1:.2f}); coupling ε in x-equations")
+    print(f"  {'ε':>7}{'Ω1':>9}{'Ω2':>9}{'Ω2 − Ω1':>11}   state")
+    rows = []
+    thr = None
+    for e, a, b in zip(eps, O1, O2):
+        locked = abs(b - a) < 2e-3
+        if locked and thr is None:
+            thr = e
+        print(f"  {e:>7.3f}{a:>9.4f}{b:>9.4f}{b - a:>11.5f}   {'PHASE-LOCKED' if locked else 'drifting'}")
+        rows.append(dict(eps=float(e), O1=float(a), O2=float(b)))
+    print(f"  Phase locking (equal measured R) appears at ε ≈ {thr}: the Adler/Arnold-tongue mechanism of Q5 survives in a")
+    print("  chaotic (positive-λ) system — synchrony is about equal R, independent of the amplitude chaos.")
+    RES["S11"] = dict(lyapunov=lam, Omega=Om, ratio=Om / lam, locking_eps=None if thr is None else float(thr), rows=rows)
+    return lam, Om
+
+
+# ----------------------------------------------------------------------------
+# S12 ladder
+# ----------------------------------------------------------------------------
+def s12_ladder():
+    banner("S12 THE LADDER — characteristic R (rad/s) from the cosmos to the Planck scale")
+    items = [
+        ("Hubble expansion rate H0", H0, "cosmos", "rate, NOT a phase rate"),
+        ("Earth rotation", 7.2921e-5, "geo", "phase rate of the planet"),
+        ("EEG alpha (10 Hz)", TWO_PI * 10, "brain", "oscillation"),
+        ("Carrier Ω0 = 12.67 Hz", W0, "FIAS", "declared sovereign frequency"),
+        ("GW150914-like peak (250 Hz)", TWO_PI * 250, "gravity", "R(t) of inspiral"),
+        ("Hawking rate κ/c, 1 M☉", C ** 3 / (4 * G * MSUN), "GR+QM", "geometric rate → T_H"),
+        ("Cs-133 clock", TWO_PI * NU_CS, "clock", "defines the second"),
+        ("CMB peak (160 GHz)", TWO_PI * 160.2e9, "cosmos", "Planck-law peak"),
+        ("Sr-87 optical clock", TWO_PI * NU_SR, "clock", "E = hν"),
+        ("Hydrogen Rydberg Ry/ħ", 13.605693 * EV / HBAR, "atom", "binding-energy rate"),
+        ("Electron Compton mc²/ħ", ME * C ** 2 / HBAR, "matter", "rest-mass phase rate"),
+        ("Proton Compton mc²/ħ", MP * C ** 2 / HBAR, "matter", "rest-mass phase rate"),
+        ("Planck rate ω_P", OMEGA_P, "Planck", "maximum meaningful rate"),
+    ]
+    items.sort(key=lambda r: r[1])
+    print(f"  {'scale':<32}{'R (rad/s)':>13}{'log10 R':>9}  note")
+    for n, v, _, note in items:
+        print(f"  {n:<32}{v:>13.3e}{math.log10(v):>9.2f}  {note}")
+    span = math.log10(items[-1][1] / items[0][1])
+    print(f"  span: {span:.1f} decades between the slowest and fastest entries")
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        cols = {"cosmos": "#6c5ce7", "geo": "#00b894", "brain": "#e17055", "FIAS": "#d63031", "gravity": "#0984e3",
+                "GR+QM": "#2d3436", "clock": "#fdcb6e", "atom": "#00cec9", "matter": "#e84393", "Planck": "#636e72"}
+        fig, ax = plt.subplots(figsize=(10, 6.5))
+        for i, (n, v, c, _) in enumerate(items):
+            ax.scatter(math.log10(v), i, s=90, color=cols[c], zorder=3)
+            ax.text(math.log10(v) + 1.0, i, n, va="center", fontsize=9)
+        ax.axvline(math.log10(W0), color="#d63031", ls=":", lw=1)
+        ax.set_yticks([])
+        ax.set_xlabel("log10 of R = Δφ/Δt (rad/s)")
+        ax.set_xlim(-22, 62)
+        ax.set_title("R across scales (rates of different kinds; see audit for which are identities)")
+        ax.grid(axis="x", alpha=0.3)
+        fig.tight_layout()
+        fig.savefig(Path(__file__).resolve().parent / "fias_scale_ladder.png", dpi=140)
+        print("  chart written: fias_scale_ladder.png")
+    except Exception as ex:                                              # pragma: no cover
+        print(f"  (chart skipped: {ex})")
+    RES["S12"] = [dict(name=n, R=v, log10=math.log10(v), category=c) for n, v, c, _ in items]
+
+
+# ----------------------------------------------------------------------------
+# S13 audit
+# ----------------------------------------------------------------------------
+def s13_audit(lam, Om):
+    banner("S13 CLAIM AUDIT — how strong is each link between R and the quantity named?")
+    rows = [
+        ("Classical oscillation", "frequency f = R/2π", "IDENTITY", "definition; L0, S1"),
+        ("Quantum mechanics", "E/ħ for energy eigenstates", "IDENTITY", "Planck–Einstein; Q3, S2"),
+        ("Special relativity", "time-component of wave 4-vector", "IDENTITY", "phase invariance, S3"),
+        ("General relativity (clocks)", "ratio of clock phase rates", "IDENTITY", "GPS +38.5 µs/day, S4"),
+        ("Gravitational waves", "R(t) = 2π f_gw(t); chirp mass", "IDENTITY", "Mc recovered, S5"),
+        ("Cosmological redshift", "cycle count conserved", "IDENTITY", "S6"),
+        ("Planck radiation law", "E = ħR + Bose–Einstein", "RELATED", "Wien peak 160 GHz, S6"),
+        ("Hawking / Unruh", "T = ħ(κ/c)/(2πk)", "RELATED", "rate → temperature, S7"),
+        ("Kuramoto synchrony", "R_n = ±√(ω² − (Kρ)²)", "IDENTITY", "model law; C core"),
+        ("Chaotic oscillators (phase)", "Ω of phase-coherent attractor", "IDENTITY", "locking at ε, S11"),
+        ("Chaos: entropy production", "Lyapunov / KS rate", "DIFFERENT QUANTITY", f"Ω/λ1 = {Om / lam:.1f}, S11"),
+        ("Cosmic expansion", "H0", "DIFFERENT QUANTITY", "same units, other meaning, S6"),
+        ("Computation speed", "ops/s ≤ (2/π)E/ħ", "BOUND", "MT/ML tests, S10"),
+        ("Entropy production", "bits/s × k ln2", "RELATED", "not equal to R; units differ"),
+        ("Neural synchrony", "measured phase ρ, PLV", "RELATED", "pipeline + null, S9"),
+        ("Ethics gate", "State-Before-Action on measured Φ, R", "DESIGN CHOICE", "normative layer, L6"),
+        ("Consciousness = universe measuring its own R", "—", "NO ESTABLISHED MAPPING", "needs an operational definition"),
+        ("Unification of GR and QM", "shared variable", "NOT ACHIEVED", "S8 locates the meeting point only"),
+    ]
+    order = ["IDENTITY", "BOUND", "RELATED", "DIFFERENT QUANTITY", "DESIGN CHOICE", "NO ESTABLISHED MAPPING", "NOT ACHIEVED"]
+    print(f"  {'scale / domain':<46}{'link':<38}{'status':<24}evidence")
+    for a, b, c, d in rows:
+        print(f"  {a:<46}{b:<38}{c:<24}{d}")
+    counts = {k: sum(1 for r in rows if r[2] == k) for k in order}
+    print("\n  Tally: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+
+    print("\n  Why 'same units' is not enough — rates with dimension 1/s that are NOT identical to R:")
+    for n, v in [("Hubble rate H0", H0), ("Lyapunov exponent λ1 (Rössler, per time unit)", lam),
+                 ("Hawking rate κ/c, 1 M☉", C ** 3 / (4 * G * MSUN)),
+                 ("Margolus–Levitin rate of 12.67 Hz carrier (2/π)R", 2 / math.pi * W0)]:
+        print(f"    {n:<52}{v:.3e} s⁻¹")
+    print("  Many different observables have dimension 1/s; dimensional analysis alone proves nothing. Each equality in the")
+    print("  IDENTITY rows above is a specific theorem or definition that was checked numerically.")
+
+    print("\n  What would make the strongest claims testable:")
+    print("   1. Define 'the universe measuring its own R' operationally (which observable, which apparatus, which comparison).")
+    print("   2. Derive from R(t) a quantity that predicts a measurable difference (e.g. conscious vs anaesthetised EEG) and")
+    print("      pre-register it, beating existing markers on open datasets, with a phase-randomised null (S9 provides it).")
+    print("   3. For GR+QM: a theory that yields new, checkable predictions at accessible scales; S8 shows where the rates meet")
+    print("      (Planck mass) but a shared variable cannot replace the missing quantum theory of gravity.")
+    RES["S13"] = dict(rows=[dict(domain=a, link=b, status=c, evidence=d) for a, b, c, d in rows], tally=counts)
+
+
+def main():
+    print("FIAS SCALE LADDER — R = Δφ/Δt across scales, with a claim audit")
+    s1_metrology()
+    s2_compton()
+    s3_special_relativity()
+    s4_general_relativity()
+    s5_gravitational_waves()
+    s6_cosmology()
+    s7_black_holes()
+    s8_planck()
+    s9_neural()
+    s10_speed_limits()
+    lam, Om = s11_chaos()
+    s12_ladder()
+    s13_audit(lam, Om)
+    out = Path(__file__).resolve().parent / "fias_scale_ladder_results.json"
+    out.write_text(json.dumps(RES, indent=2, ensure_ascii=False,
+                              default=lambda o: float(o) if isinstance(o, np.floating) else str(o)))
+    print(f"\nResults written to {out}")
+
+
+if __name__ == "__main__":
+    main()
